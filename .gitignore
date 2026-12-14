@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+release/
+*.spec
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.log
+portable.out
+portable.err
+~$*.docx

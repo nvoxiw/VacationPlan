@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VacationPlan · {{ 'Руководитель' if management else 'Сотрудник' }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+{% set home = '/?mode=' ~ mode ~ '&person=' ~ selected.id ~ '&year=' ~ year %}
+{% macro year_options() %}{% for y in years %}<option {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}{% endmacro %}
+<header class="top"><div class="shell top-inner">
+  <a class="brand" href="/" aria-label="VacationPlan, главная"><span class="logo"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="6" y="8" width="20" height="18" rx="4" stroke="currentColor" stroke-width="2"/><path d="M6 14h20M12 5v6M20 5v6m-8 9 3 3 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Vacation<span>Plan</span></a>
+  <nav class="switch" aria-label="Режим демонстрации">
+    <a href="/?mode=employee" {% if not management %}aria-current="page"{% endif %}>Сотрудник</a>
+    <a href="/?mode=manager" {% if management %}aria-current="page"{% endif %}>Руководитель</a>
+  </nav>
+  <form class="profile" action="/">
+    <input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="year" value="{{ year }}">
+    <label for="person">Демо-профиль</label>
+    <select id="person" name="person" data-autosubmit>{% for p in profiles %}<option value="{{ p.id }}" {% if p.id == selected.id %}selected{% endif %}>{{ p.full_name }}</option>{% endfor %}</select>
+    <noscript><button type="submit">Открыть</button></noscript>
+  </form>
+</div></header>
+<main class="shell" data-person="{{ selected.id }}">
+  <section class="hero">
+    <div class="hero-copy"><span class="eyebrow"><span class="dot"></span>{{ 'РАБОЧЕЕ МЕСТО РУКОВОДИТЕЛЯ' if management else 'ЛИЧНЫЙ КАБИНЕТ' }}</span>
+    <h1>{{ 'Отпуска команды' if management else 'Мои отпуска' }}</h1>
+    <p>{{ 'Проверь даты и пересечения, прежде чем принять решение.' if management else 'Посмотри остаток дней и выбери даты для следующего отпуска.' }}</p></div>
+    <div class="hero-meta"><span>{{ selected.department }}</span><strong>{{ today | day }}</strong></div>
+    <svg class="orbit" viewBox="0 0 300 160" fill="none" aria-hidden="true"><circle cx="226" cy="98" r="106"/><circle cx="226" cy="98" r="78"/><circle cx="226" cy="98" r="50"/><path d="M0 98h300M226 0v160"/><circle cx="120" cy="98" r="6" class="spark"/><circle cx="226" cy="48" r="5" class="spark"/></svg>
+  </section>
+  <nav class="tabs" aria-label="Разделы кабинета">
+    <a href="{{ home }}&amp;view=requests" {% if view == 'requests' %}aria-current="page"{% endif %}>Заявки <span>{{ pending_count }}</span></a>
+    {% if management %}<a href="{{ home }}&amp;view=calendar" {% if view == 'calendar' %}aria-current="page"{% endif %}>График команды</a>{% endif %}
+    <a href="{{ home }}&amp;view=stats" {% if view == 'stats' %}aria-current="page"{% endif %}>Статистика</a>
+    {% if management %}<a href="{{ home }}&amp;view=team" {% if view == 'team' %}aria-current="page"{% endif %}>Команда</a>{% endif %}
+  </nav>
+  <p id="notice" class="notice" role="status" hidden></p>
+  {% if view == 'team' %}
+  <section class="panel">
+    <div class="section-head"><div><span class="kicker">КОМАНДА</span><h2>Сотрудники команды</h2><p>Заявки этих сотрудников рассматривает {{ selected.full_name }}. Новые сотрудники добавляются в отдел «{{ selected.department }}».</p></div>
+      <button type="button" id="open-employee-dialog" class="primary">Добавить сотрудника <span aria-hidden="true">+</span></button></div>
+    <form action="/" class="filters"><input type="hidden" name="mode" value="manager"><input type="hidden" name="person" value="{{ selected.id }}"><input type="hidden" name="view" value="team"><input type="hidden" name="year" value="{{ year }}">
+      <label>Поиск<input name="search" maxlength="100" value="{{ search }}" placeholder="Имя или почта"></label><button class="secondary" type="submit">Найти</button>
+      {% if search %}<a class="small-link" href="{{ home }}&amp;view=team">Сбросить</a>{% endif %}
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>Сотрудник</th><th>Почта</th><th>Отдел</th><th>Отпуск в год</th></tr></thead><tbody>
+      {% for member in members %}<tr><td><strong>{{ member.full_name }}</strong></td><td class="wrap">{{ member.email }}</td><td>{{ member.department }}</td><td>{{ member.annual_limit }} дн.</td></tr>
+      {% else %}<tr><td colspan="4" class="empty">{{ 'По этому запросу никого не нашли.' if search else 'В команде пока никого нет. Нажми «Добавить сотрудника».' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  {% elif view == 'stats' %}
+  <section class="panel">
+    <div class="section-head"><div><span class="kicker">ОТЧЁТ</span><h2>Использованные дни</h2><p>Здесь учитываются отпуска, дата окончания которых уже прошла.</p></div>
+      <form action="/" class="year-picker"><input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="person" value="{{ selected.id }}"><input type="hidden" name="view" value="stats"><label for="report-year">Год</label><select id="report-year" name="year" data-autosubmit>{{ year_options() }}</select><noscript><button>Показать</button></noscript></form></div>
+    <div class="chart" aria-label="Использованные дни по месяцам">
+      {% for month, amount in chart %}<div class="column"><span>{{ amount }}</span><div class="bar" style="--fill:{{ (amount / chart_max * 100)|round(2) }}%"></div><span>{{ month }}</span></div>{% endfor %}
+    </div>
+    <div class="table-scroll"><table><thead><tr><th>Сотрудник</th><th>Лимит</th><th>На согласовании</th><th>Согласовано / идёт</th><th>Использовано</th><th>Доступно</th></tr></thead><tbody>
+      {% for row in stats %}<tr><td><strong>{{ row.name }}</strong></td><td>{{ row.limit }}</td><td>{{ row.pending }}</td><td>{{ row.planned }}</td><td>{{ row.used }}</td><td><strong>{{ row.available }}</strong></td></tr>{% else %}<tr><td colspan="6" class="empty">В этой команде пока нет сотрудников.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  {% else %}
+  {% if management %}
+  <div class="metrics"><article class="metric"><span>НА СОГЛАСОВАНИИ</span><strong>{{ pending_count }}</strong><small>Заявок ждут решения</small></article><article class="metric"><span>СОГЛАСОВАНО</span><strong>{{ upcoming }}</strong><small>Текущие и будущие отпуска</small></article><article class="metric"><span>КОМАНДА</span><strong>{{ people | length }}</strong>{% if people %}<details><summary class="record"><small>Сотрудники команды</small></summary><ul>{% for member in people %}<li>{{ member.full_name }}</li>{% endfor %}</ul></details>{% else %}<small>В команде пока никого нет</small>{% endif %}</article></div>
+  {% else %}
+  <div class="metrics employee-metrics"><article class="metric accent"><span>ДОСТУПНО В {{ year }}</span><strong>{{ personal.available }}<small> / {{ personal.limit }} дн.</small></strong><small>Остаток из годового лимита</small></article><article class="metric"><span>НА СОГЛАСОВАНИИ</span><strong>{{ personal.pending }}</strong><small>Дни ждут решения</small></article><article class="metric"><span>СОГЛАСОВАНО</span><strong>{{ personal.planned }}</strong><small>Будущие и текущие дни</small></article><article class="metric"><span>ИСПОЛЬЗОВАНО</span><strong>{{ personal.used }}</strong><small>Дни завершённых отпусков</small></article></div>
+  {% endif %}
+  <div class="workspace {% if management %}full{% endif %}">
+    {% if not management %}<section class="panel compose"><span class="kicker">ПЛАНИРОВАНИЕ</span><h2>Новая заявка</h2>
+      {% if selected.manager_id is not none %}<form id="vacation-form" data-today="{{ today }}" novalidate>
+        <label for="start-date">Начало отпуска</label><input id="start-date" name="start_date" type="text" placeholder="ДД.ММ.ГГГГ" maxlength="16" autocomplete="off" aria-describedby="date-format" required>
+        <label for="end-date">Последний день</label><input id="end-date" name="end_date" type="text" placeholder="ДД.ММ.ГГГГ" maxlength="16" autocomplete="off" aria-describedby="date-format" required>
+        <p id="date-format" class="hint">Например, 05.08.{{ year }}. Обе даты входят в отпуск.</p>
+        <label for="request-comment">Комментарий <span class="muted">· необязательно</span></label><textarea id="request-comment" name="comment" rows="2" maxlength="500" placeholder="Например, летний отпуск"></textarea>
+        <p id="days-preview" class="hint" aria-live="polite">Введи обе даты, чтобы посчитать дни.</p>
+        <p id="vacation-error" class="error inline-error" role="alert" hidden></p>
+        <button class="primary" type="submit">Подать заявку <span aria-hidden="true">→</span></button>
+      </form>{% else %}<p>Для этого профиля не назначен согласующий руководитель.</p>{% endif %}
+    </section>{% endif %}
+    <section class="panel list" id="requests"><div class="section-head"><div><span class="kicker">{{ 'КОМАНДА' if management else 'ИСТОРИЯ' }}</span><h2>{{ 'График отпусков' if view == 'calendar' else 'Заявки команды' if management else 'Мои заявки' }}</h2>
+      <p>{{ 'Периоды по дате начала. Совпадения дат отмечены в таблице.' if view == 'calendar' else 'Нажми на номер заявки, чтобы открыть её историю.' }}</p></div>
+      {% if not management %}<form action="/" class="year-picker"><input type="hidden" name="mode" value="employee"><input type="hidden" name="person" value="{{ selected.id }}"><label for="balance-year">Год остатка</label><select id="balance-year" name="year" data-autosubmit>{{ year_options() }}</select><noscript><button>Показать</button></noscript></form>{% endif %}</div>
+      <form action="/" class="filters"><input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="person" value="{{ selected.id }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="year" value="{{ year }}">
+        <label>Статус<select name="status"><option value="">Все статусы</option>{% for key, label in status_names.items() if view != 'calendar' or key not in ('rejected', 'cancelled') %}<option value="{{ key }}" {% if key == status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Период<select name="period"><option value="">Все периоды</option>{% for key, label in periods.items() %}<option value="{{ key }}" {% if key == period %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Поиск<input name="search" maxlength="100" value="{{ search }}" placeholder="{{ 'Имя или #заявки' if management else '#заявки' }}"></label>
+        <button class="secondary" type="submit">Найти</button>
+        {% if search or period or status %}<a class="small-link" href="{{ home }}&amp;view={{ view }}">Сбросить</a>{% endif %}
+      </form>
+      <div class="table-scroll"><table><thead><tr><th>Заявка</th><th>Даты отпуска</th><th>Статус</th>{% if management %}<th>Пересечения</th>{% endif %}<th>Действия</th></tr></thead><tbody>
+      {% for r in rows %}<tr {% if r.overlaps %}class="collision"{% endif %}>
+        <td><a class="record" href="{{ request.url.include_query_params(item=r.id) }}#details">#{{ r.id }}</a>{% if management %} <strong>{{ r.full_name }}</strong>{% endif %}<small class="sub">Подана {{ r.submitted_at | day }}</small></td>
+        <td><strong class="dates">{{ r.start_date | day }} – {{ r.end_date | day }}</strong><small class="sub">{{ r.days }} дн. · {{ periods[r.phase] }}</small></td>
+        <td><span class="badge {{ r.label }}">{{ status_names[r.label] }}</span></td>
+        {% if management %}<td>{% if r.overlaps %}<details><summary class="overlap">{{ r.overlaps | length }} совп.</summary><ul>{% for o in r.overlaps %}<li>{{ o.full_name }}: {{ o.start_date | day }} – {{ o.end_date | day }} ({{ status_names[o.status] }})</li>{% endfor %}</ul></details>{% else %}<span class="muted">Нет</span>{% endif %}</td>{% endif %}
+        <td><div class="actions">{% if management and r.status == 'pending' %}
+          {% if r.phase != 'past' %}<button class="approve" data-action="approve" data-id="{{ r.id }}">Согласовать</button>{% endif %}
+          <button class="danger" data-action="reject" data-id="{{ r.id }}">Отклонить</button>
+        {% elif not management and r.can_cancel %}<button class="danger" data-action="cancel" data-id="{{ r.id }}">Отменить</button>
+        {% else %}<span class="muted">—</span>{% endif %}</div></td>
+      </tr>{% else %}<tr><td class="empty" colspan="{{ 5 if management else 4 }}">{% if search or status or period %}По этим условиям заявок нет.{% elif management %}У команды пока нет заявок в этом разделе.{% else %}Заявок пока нет. Подай первую через форму слева.{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+  {% endif %}
+  {% if detail %}<section class="panel detail" id="details"><div class="section-head"><div><span class="kicker">ЖУРНАЛ</span><h2>Заявка #{{ detail.id }}</h2><p>{{ detail.full_name }} · {{ detail.start_date | day }} – {{ detail.end_date | day }}</p></div><a class="secondary close-link" href="{{ request.url.remove_query_params('item') }}">Закрыть</a></div>
+    {% if detail.comment %}<p class="request-note"><strong>Комментарий сотрудника:</strong> {{ detail.comment }}</p>{% endif %}
+    <ol class="timeline">{% for entry in history %}<li><strong>{{ status_names[entry.new_status] }}</strong> <small>{{ entry.changed_at | day }} · {{ entry.full_name or 'Профиль не указан' }}</small>{% if entry.note %}<p>{{ entry.note }}</p>{% endif %}</li>{% else %}<li>В истории этой заявки нет записей.</li>{% endfor %}</ol>
+  </section>{% endif %}
+</main>
+<footer class="shell footer"><span>VacationPlan</span><span>Локальная учебная версия · профили без пароля</span></footer>
+<dialog id="decision-dialog" aria-labelledby="decision-title"><form id="decision-form" method="dialog"><span class="kicker">ДЕЙСТВИЕ С ЗАЯВКОЙ</span><h2 id="decision-title"></h2><p id="decision-text"></p><div id="decision-note"><label for="decision-comment">Комментарий к решению</label><textarea id="decision-comment" rows="3" maxlength="500"></textarea></div><p id="decision-error" role="alert" class="error" hidden></p><div class="actions"><button class="secondary" type="button" id="close-dialog">Назад</button><button class="primary" type="submit" id="confirm-action">Подтвердить</button></div></form></dialog>
+{% if view == 'team' %}<dialog id="employee-dialog" aria-labelledby="employee-title">
+  <form id="employee-form" method="dialog"><span class="kicker">СОТРУДНИКИ КОМАНДЫ</span><h2 id="employee-title">Добавить сотрудника</h2>
+    <p>Руководитель: {{ selected.full_name }} · Отдел: {{ selected.department }}</p>
+    <div class="form-fields">
+      <label for="employee-name">Имя и фамилия</label><input id="employee-name" name="full_name" maxlength="120" autocomplete="off" required autofocus>
+      <label for="employee-email">Рабочая почта</label><input id="employee-email" name="email" type="email" maxlength="254" autocomplete="off" placeholder="name@example.com" required>
+      <label for="employee-limit">Календарных дней отпуска в год</label><input id="employee-limit" name="annual_limit" type="number" min="1" max="366" value="28" required>
+    </div>
+    <p id="employee-error" class="error inline-error" role="alert" hidden></p>
+    <div class="actions"><button class="secondary" type="button" id="close-employee-dialog">Назад</button><button class="primary" type="submit">Сохранить сотрудника</button></div>
+  </form>
+</dialog>{% endif %}
+</body>
+</html>
